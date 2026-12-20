@@ -1,33 +1,44 @@
-# The Hidden Profitability Problem (Tableau)
+# Retail profitability · Tableau and Python
 
-A retail business shows a healthy **15.4% profit margin** ($109K profit on $709K sales). Underneath, **1 transaction in 3 loses money**. This project uses Tableau Prep and Tableau Desktop to find where, why, and what to do about it.
+**A 15.4% net margin hid losses on 401 of 1,170 sales lines.** In the East, 27 of 60 phone lines lost money. Those losses totalled $3,136.63. The group still earned $3,383.64 in net profit once profitable lines were included.
 
-**Data:** 1,170 transactions · 179 customers · 17 months (Jan 2022 – May 2023)
+[Explore the interactive dashboard](https://wilfried-attessi.github.io/#profitability) · [Version française](https://wilfried-attessi.github.io/fr.html#profitability) · [Web calculations](https://github.com/wilfried-attessi/wilfried-attessi.github.io/blob/main/retail-metrics.js)
 
-## Key findings
-| # | Finding | Evidence |
-|---|---------|----------|
-| 1 | **34.3% of transactions lose money** (401 of 1,170) | KPI with adjustable loss threshold |
-| 2 | **North × Chairs: 12 of 12 transactions are heavy losses** (< −$100) | Region × sub-category loss heatmap |
-| 3 | **East has the lowest sales ($163K) but the best margin discipline** | Region performance with metric selector |
-| 4 | **12% of customers (21 "VIPs") average 10× the profit of casual buyers** | K-means clustering on lifetime value and profit |
-| 5 | Losses are **systemic** across all five sub-categories, not one bad product line | Profit distribution box plots |
-| 6 | Sales are **stable to growing** (~$50K/month forecast) | Monthly trend + Tableau forecast |
+## What I would investigate
 
-### Recommendations
-1. Audit pricing and discounts on Chairs in the North region – 12/12 heavy losses is not random.
-2. Study what the East region does differently and replicate it in North and West.
-3. Retention play: moving 6 of the 58 Regular customers to VIP behaviour adds about **+$6.3K** profit.
+Review pricing and cost allocation on phones in the East first. Check the underlying invoices before changing prices. The data identify where losses occur, but they cannot establish whether discounts, freight or another cost caused them.
 
-## Approach
-- **Data preparation (Tableau Prep):** inner join of Orders (500 rows) and Details (1,200 rows) on `Order_ID`; 46 orphan orders excluded; 19 missing cities set to "Unknown"; 30 rows with missing profit dropped after checking that they were spread evenly across regions and sub-categories; IDs converted to strings, Excel serial dates converted to dates.
-- **Calculated fields:** profit ratio, unit price, gain/loss flag, loss severity bands, frequency-based segment, continuous Month-Year axis.
-- **LOD expressions:** order profit, customer lifetime value, customer total profit, orders per customer, sub-category benchmark.
-- **Interactivity:** three parameters – loss threshold slider, metric selector (Sales / Profit / Profit Ratio / Quantity), and Top N customers.
-- **Customer clustering:** Tableau K-means on lifetime value and total profit → Casual (100), Regular (58), VIP (21).
-- **Dashboard:** one executive view with insight-driven titles.
+| Full period | Sales lines | Lines at a loss | Loss over $100 | Net margin |
+|---|---:|---:|---:|---:|
+| All products | 1,170 | 401 (34.3%) | 196 | 15.4% |
+| Phones · East | 60 | 27 (45.0%) | 18 | 9.2% |
+| Chairs · North | 60 | 20 (33.3%) | 7 | 18.6% |
 
-One lesson worth noting: Tableau's default Month aggregation merges January 2022 and January 2023, which made sales look like they were falling. Switching to a continuous Month-Year axis reversed the conclusion.
+**Reconciliation note.** The earlier Tableau interpretation of the North / Chairs cell did not reproduce across the full date range. The web edition uses all 60 eligible lines. The tests below check both loss thresholds and the denominator. I also recomputed regional margins using total profit divided by total sales.
 
-## Tools
-Tableau Prep Builder · Tableau Desktop (LOD expressions, parameters, K-means, forecasting)
+## Method
+
+I used Tableau Prep and Tableau Desktop for the original analysis. I rebuilt the monthly groups from the source workbook in Python to check the totals and power a filterable web edition.
+
+- Period runs from January 2022 through **May 15, 2023**. The final month is incomplete.
+- Join 500 unique order headers to 1,200 detail rows by order ID. Exclude 46 unmatched headers and 30 detail rows missing profit. One more order then has no usable lines. The remaining **453 orders** generated **$709,361.44 in sales and $109,353.42 in net profit**.
+- Count a loss when line profit is below zero. A severe loss is strictly below −$100. Both rates divide by all eligible lines in the same group.
+- An order can contain several product groups. Separate monthly region totals preserve distinct order counts when the product filter is cleared.
+- The [published aggregates](monthly.json) store money in integer cents. The file contains no names or order, customer or product IDs.
+
+## Run the checks
+
+From this directory, Python 3.10+ can check the published figures and synthetic edge cases without the workbook or any third-party packages.
+
+```sh
+python -m unittest -v
+```
+
+To rebuild privately with a compatible workbook, run the following commands. The workbook stays local.
+
+```sh
+python -m pip install "openpyxl>=3.1,<4"
+python prepare.py path/to/workbook.xlsx -o rebuilt.json
+```
+
+The **Orders** sheet needs `Order_ID`, `Order_Date` and `Region`. The **Details** sheet needs `Order_ID`, `Sub_Category`, `Sales` and `Profit`. Duplicate order IDs and orphan detail records stop the build.
